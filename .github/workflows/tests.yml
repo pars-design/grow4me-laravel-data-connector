@@ -8,8 +8,36 @@ permissions:
   contents: read
 
 jobs:
+  pick-runner:
+    name: Pick CI runner
+    runs-on: ${{ fromJSON(vars.PARS_CI_SMALL || '"ubuntu-24.04"') }}
+    timeout-minutes: 5
+    permissions:
+      id-token: write
+    outputs:
+      test_runner: ${{ steps.pick_test.outputs.runs_on || '"ubuntu-24.04"' }}
+      test_provider: ${{ steps.pick_test.outputs.provider || 'fallback' }}
+      style_runner: ${{ steps.pick_style.outputs.runs_on || '"ubuntu-24.04"' }}
+      style_provider: ${{ steps.pick_style.outputs.provider || 'fallback' }}
+    steps:
+      - id: pick_test
+        uses: pars-design/pars-ci-switch@870085568e1642b849212465d4696fea2285e3ce
+        with:
+          class: small
+          job-key: test
+          timeout-minutes: '15'
+          fallback: '"ubuntu-24.04"'
+      - id: pick_style
+        uses: pars-design/pars-ci-switch@870085568e1642b849212465d4696fea2285e3ce
+        with:
+          class: small
+          job-key: style
+          timeout-minutes: '10'
+          fallback: '"ubuntu-24.04"'
+
   test:
-    runs-on: ubuntu-latest
+    needs: pick-runner
+    runs-on: ${{ needs.pick-runner.outputs.test_provider == 'pars' && 'ubuntu-24.04' || fromJSON(needs.pick-runner.outputs.test_runner) }}
     strategy:
       fail-fast: false
       matrix:
@@ -71,7 +99,8 @@ jobs:
         run: composer test
 
   style:
-    runs-on: ubuntu-latest
+    needs: pick-runner
+    runs-on: ${{ needs.pick-runner.outputs.style_provider == 'pars' && 'ubuntu-24.04' || fromJSON(needs.pick-runner.outputs.style_runner) }}
     steps:
       - uses: actions/checkout@v4
       - uses: shivammathur/setup-php@v2
